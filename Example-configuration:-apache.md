@@ -23,7 +23,7 @@
 			AuthType Basic
 			AuthName "DNS UI"
 			AuthBasicProvider ldap
-			AuthLDAPURL ldap://ldap.example.com/dc=example,dc=com?uid?sub?(objectClass=inetOrgPerson)
+			AuthLDAPURL ldaps://ldap.example.com/dc=example,dc=com?uid?sub?(objectClass=inetOrgPerson)
 			Require valid-user
 			AllowOverride none
 		</Directory>
