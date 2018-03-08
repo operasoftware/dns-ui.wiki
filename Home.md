@@ -6,4 +6,4 @@ See the README.md file in the repository for installation instructions.
 
 ### Example configurations
 * Apache
-* nginx
+* [nginx](https://github.com/operasoftware/dns-ui/wiki/Example-configuration:-nginx)
