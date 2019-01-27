@@ -96,3 +96,73 @@ And this is how NGINX server block looks:
 	}
 
 The Oauth client ID and Secret are obtained from: https://console.developers.google.com/apis/credentials
+
+## Example using nginx + auth_request module to authenticate with oauth2_proxy
+_Example nginx + auth_request + oauth2_proxy configuration contributed by user [captainark](https://github.com/captainark)_
+
+In this example, we'll use [oauth2_proxy](https://github.com/pusher/oauth2_proxy) to authenticate against GitHub, and we'll then send the authenticated user to dns-ui.
+
+Make sure to start oauth2_proxy with the `--set-xauthrequest` parameter.
+
+We also have to create a user with the same name as your username on GitHub in the dns-ui database :
+
+```insert into "user" (uid, name, email, admin, active) values ('dns-user', 'DNS User', 'dns-user@example.com', 1, 1);```
+
+In dns-ui `config.ini`, disable `ldap` and to enable `php_auth`.
+
+Please note that dns-ui will be accessible from /dns-ui instead of / with this nginx configuration :
+```
+server {
+  listen 80;
+  listen 443 ssl;
+  server_name dns-ui.example.com;
+  ssl_certificate /etc/ssl/certs/ssl-cert-snakeoil.pem;
+  ssl_certificate_key /etc/ssl/private/ssl-cert-snakeoil.key;
+
+  root /var/www/html;
+  index index.html;
+
+  location /oauth2/ {
+    proxy_pass http://127.0.0.1:4180;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Scheme $scheme;
+    proxy_set_header X-Auth-Request-Redirect $request_uri;
+  }
+  location = /oauth2/auth {
+    proxy_pass http://127.0.0.1:4180;
+    proxy_set_header Host $host;
+    proxy_set_header X-Real-IP $remote_addr;
+    proxy_set_header X-Scheme $scheme;
+    # nginx auth_request includes headers but not body
+    proxy_set_header Content-Length "";
+    proxy_pass_request_body off;
+  }
+
+  location /dns-ui {
+    alias /var/www/dns-ui/public_html;
+    auth_request /oauth2/auth;
+    error_page 401 /oauth2;
+    auth_request_set $user $upstream_http_x_auth_request_user;
+    auth_request_set $email $upstream_http_x_auth_request_email;
+    auth_request_set $auth_cookie $upstream_http_set_cookie;
+    add_header Set-Cookie $auth_cookie;
+    index init.php;
+    try_files $uri $uri/ @dnsui;
+
+    location /dns-ui/init.php {
+      # Mitigate https://httpoxy.org/ vulnerabilities
+      fastcgi_param HTTP_PROXY "";
+      fastcgi_pass unix:/run/php/php7.0-fpm.sock ;
+      include snippets/fastcgi-php.conf;
+      fastcgi_param SCRIPT_FILENAME $request_filename;
+      fastcgi_param PHP_AUTH_USER $user;
+    }
+  }
+
+  location @dnsui {
+    rewrite /dns-ui/(.*)$ /dns-ui/init.php/$1 last;
+  }
+}
+```
+As long as the user sent from them matches the one in your database, other oauth2 providers should work. It hasn't been tested, though.
